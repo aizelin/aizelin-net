@@ -1,0 +1,7 @@
+-Q spec AizelinNet
+spec/Bytes.v
+spec/Crc32.v
+spec/Checksum.v
+spec/Frames.v
+spec/Stack.v
+spec/Test.v

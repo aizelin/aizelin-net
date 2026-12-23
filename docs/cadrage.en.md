@@ -1,0 +1,22 @@
+# Scoping: Ethernet, ARP, IPv4 and UDP frames (project 21)
+
+[Français](cadrage.md) · **English**
+
+## Scope
+The part of a minimal network stack that needs neither board nor processor: pure Rocq functions on byte lists (`Byte.byte`), with their proofs. A frame starts at the destination address and ends with the frame check sequence (FCS); the preamble is not included.
+
+## CRC-32 (`spec/Crc32.v`)
+- Reference `crc_spec`: complement of the remainder, read in reverse, of `X^32 M(X) + X^n (X^31 + ... + 1)` modulo the IEEE 802.3 polynomial `G`, first transmitted bit as highest degree. The remainder is defined by the existence of a quotient over GF(2) and a degree below 32; it is unique (`crc_spec_unique`).
+- `crc32_poly`: the bit-by-bit computation satisfies the reference; `crc32_tab_correct`: the computation with a 256-entry table is equal to it.
+- `burst_detected`: in an accepted frame, any non-zero error contained in 32 consecutive bits, FCS included, is refused; `single_bit_detected` is the one-bit case. The received frame must have the same length; wider errors are not addressed.
+
+## Frames (`spec/Frames.v`, `spec/Stack.v`)
+For each layer, `dec (enc x) = Some x` when `x` is well formed, and `dec b = Some x` gives `x` well formed and `enc x = b`. For the whole frame: `dec_enc_frame` and `enc_dec_frame`.
+- **Padding**: a payload shorter than 46 bytes is padded. The added bytes are a field `fpad` of the parsed frame, which is what makes the second direction exact. `send` writes zeros; non-zero padding is accepted and made visible. Padding longer than needed is refused.
+- **IPv4**: `IHL` = 5, no fragment and no reserved bit, consistent total length. The checksum field must be exactly the computed value. `ip_strict_vs_rfc`: the RFC 1071 check additionally accepts only 0xFFFF when the computed value is 0. `ip_wrong_field_refused`: any other checksum is refused; `ip_byte_error_refused`: one wrong byte anywhere in the header is refused.
+- **UDP**: exact length, checksum with pseudo-header; an absent checksum (zero field) is accepted and reported as `ucs = false`.
+- **ARP**: Ethernet and IPv4 only, request or reply.
+- **Ethernet II**: type at least 1536, payload of 46 to 1500 bytes.
+
+## Not covered
+Board driver, PHY, hardware MAC, DMA rings, interrupts; preamble and timing; VLAN, 802.3 length-field frames, jumbo frames; IPv4 options and fragmentation, IPv6, ICMP, TCP; ARP table, routing, address filtering (a multicast source is accepted). The functions are specifications executable inside Rocq: no extraction, no C or assembly code, no speed measurement. A CRC is no protection against an attacker.
