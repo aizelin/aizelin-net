@@ -25,8 +25,8 @@ Example table_1 : nth 1 table 0 = 0x77073096 /\ nth 255 table 0 = 0x2D02EF8D.
 Proof. split; vm_compute; reflexivity. Qed.
 Example residue : N.lxor (steps 32 ones) ones = 0x2144DF1C. Proof. vm_compute. reflexivity. Qed.
 
-(* trames fabriquées par la pile réseau de Linux et relevées sur une interface virtuelle ; le relevé s'arrête avant le
-   bourrage et la somme de trame, ajoutés ici avec la fonction crc32 de zlib *)
+(* deux trames écrites en hexadécimal ; on vérifie ci-dessous leur analyse et leur réémission à l'identique, bourrage
+   et somme de trame compris *)
 Definition udp_frame : list byte := hex
   "020000000002020000000001080045000021c5b54000401161140a0000010a0000029c400007000d0bb868656c6c6f00000000000000000000000000c7781b1a".
 Definition arp_frame : list byte := hex
@@ -57,6 +57,62 @@ Proof. vm_compute. reflexivity. Qed.
 (* rafale de 32 bits : quatre octets consécutifs complémentés *)
 Example burst_refused_32 : refused (fold_left (fun f i => set_nth i (nb (N.lxor (bn (nth i f x00)) 255)) f)
   [40; 41; 42; 43]%nat udp_frame) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(* témoin de [burst_refused] : ses hypothèses sont réunies sur la trame UDP, octets 40 à 43 complémentés *)
+Example burst_refused_witness :
+  dec_frame (fold_left (fun f i => set_nth i (nb (N.lxor (bn (nth i f x00)) 255)) f) [40; 41; 42; 43]%nat udp_frame) = None.
+Proof.
+  eapply (burst_refused udp_frame _ _ (repeat false 320 ++ repeat true 32 ++ repeat false 160) udp_parsed).
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+  - exists 320%nat, (repeat true 32), 160%nat. repeat split; [apply Nat.leb_le; reflexivity|now left].
+Qed.
+(* la borne est exacte : ce motif de 33 bits (le polynôme G, placé dans le bourrage) n'est pas détecté *)
+Definition frame_33 : list byte := firstn 48 udp_frame ++ le 5 0x1DB710641 ++ skipn 53 udp_frame.
+Example burst_33_accepted :
+  bits frame_33 = xorl (bits udp_frame) (repeat false 384 ++ nbits 33 0x1DB710641 ++ repeat false 95)
+  /\ nth 0 (nbits 33 0x1DB710641) false = true /\ nth 32 (nbits 33 0x1DB710641) false = true
+  /\ frame_33 <> udp_frame /\ refused frame_33 = false.
+Proof.
+  repeat split; try (vm_compute; reflexivity).
+  intros H. apply (f_equal (fun f => bn (nth 48 f x00))) in H. vm_compute in H. discriminate H.
+Qed.
+
+(* somme UDP : l'énoncé de [udp_sum_verifies], pour une fonction de somme quelconque *)
+Definition sum_ok (f : N -> N -> udp -> N) : Prop := forall s d u,
+  0 < f s d u < 65536 /\ rfc_ok (pseudo s d (8 + len (data u)) ++ udp_hdr u (f s d u) ++ data u) = true.
+Example sum_ok_udp_sum : sum_ok udp_sum. Proof. exact udp_sum_verifies. Qed.
+(* une constante et une somme sans pseudo-en-tête ne le satisfont pas *)
+Example sum_constant_rejected : ~ sum_ok (fun _ _ _ => 1234).
+Proof. intros H. destruct (H 0x0A000001 0x0A000002 udp_msg) as [_ E]. vm_compute in E. discriminate E. Qed.
+Example sum_without_pseudo_rejected : ~ sum_ok (fun _ _ u => cksum (udp_hdr u 0 ++ data u)).
+Proof. intros H. destruct (H 0x0A000001 0x0A000002 udp_msg) as [_ E]. vm_compute in E. discriminate E. Qed.
+(* un résultat nul est émis 0xFFFF *)
+Definition zero_msg : udp :=
+  let u p := {| sport := p; dport := 0; ucs := true; data := [] |} in
+  u (cksum (pseudo 0 0 8 ++ udp_hdr (u 0) 0)).
+Example sum_zero_sent_ffff :
+  cksum (pseudo 0 0 8 ++ udp_hdr zero_msg 0) = 0 /\ udp_sum 0 0 zero_msg = 65535.
+Proof. split; vm_compute; reflexivity. Qed.
+
+(* témoins de [udp_byte_error_refused] et [udp_bad_sum_refused] sur le segment de la trame UDP *)
+Definition udp_seg : list byte := enc_udp 0x0A000001 0x0A000002 udp_msg.
+Example udp_byte_witness : dec_udp 0x0A000001 0x0A000002 (firstn 8 udp_seg ++ nb 0x69 :: skipn 9 udp_seg) = None.
+Proof.
+  apply (udp_byte_error_refused _ _ (firstn 8 udp_seg) (skipn 9 udp_seg) (nb 0x68) (nb 0x69) udp_msg).
+  - vm_compute. reflexivity.
+  - reflexivity.
+  - intros H. apply (f_equal bn) in H. vm_compute in H. discriminate H.
+  - intros H. vm_compute in H. discriminate H.
+Qed.
+Example udp_bad_sum_witness :
+  dec_udp 0x0A000001 0x0A000002 (udp_hdr udp_msg 1234 ++ data udp_msg) = None.
+Proof.
+  apply udp_bad_sum_refused; [intros H; vm_compute in H; discriminate H|vm_compute; reflexivity].
+Qed.
+(* limite : champ de somme mis à zéro (somme absente), donnée changée, FCS recalculée : la trame est acceptée *)
+Example udp_zero_sum_accepts_change : refused (forge 42 0x69 (forge 41 0 (forge 40 0 udp_frame))) = false.
 Proof. vm_compute. reflexivity. Qed.
 
 (* fautes avec somme de trame recalculée ; le premier exemple montre que [forge] seul ne casse rien *)
@@ -103,3 +159,8 @@ Print Assumptions dec_enc_arp.
 Print Assumptions enc_dec_arp.
 Print Assumptions dec_enc_eth.
 Print Assumptions enc_dec_eth.
+Print Assumptions udp_strict_vs_rfc.
+Print Assumptions udp_sum_verifies.
+Print Assumptions udp_emitted_verifies.
+Print Assumptions udp_bad_sum_refused.
+Print Assumptions udp_byte_error_refused.

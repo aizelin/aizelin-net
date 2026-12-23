@@ -6,14 +6,14 @@ Projet 21 d'Aizelin : encodeurs et analyseurs de trames Ethernet II, ARP, IPv4 e
 
 ## État (sans axiome)
 - `spec/Bytes.v` : octets, entiers petit-boutistes et gros-boutistes, bits dans l'ordre de la ligne.
-- `spec/Crc32.v` : CRC-32 défini par reste de polynômes, calcul bit à bit et par table prouvés égaux à cette définition ; toute rafale d'erreurs d'au plus 32 bits est détectée.
-- `spec/Checksum.v` : somme de contrôle Internet (RFC 1071) ; un octet faux est toujours détecté.
-- `spec/Frames.v` : UDP, IPv4 sans options, ARP, Ethernet II ; aller-retour prouvé dans les deux sens par couche.
+- `spec/Crc32.v` : CRC-32 défini par reste de polynômes, calcul bit à bit et par table prouvés égaux à cette définition ; toute rafale d'erreurs d'au plus 32 bits est détectée par le contrôle de la somme de trame (FCS), dans une trame de même longueur.
+- `spec/Checksum.v` : somme de contrôle Internet (RFC 1071) ; dans une suite d'octets acceptée par le contrôle du récepteur (`rfc_ok`), changer un seul octet fait échouer ce contrôle (`byte_error_detected`).
+- `spec/Frames.v` : UDP, IPv4 sans options, ARP, Ethernet II ; aller-retour prouvé dans les deux sens par couche. En-tête IPv4 : un octet faux est refusé. UDP : la somme émise passe le contrôle de la RFC 768, pseudo-en-tête compris ; un champ non nul incorrect est refusé, et un octet changé aussi tant que le champ reçu n'est pas nul. Un champ mis à zéro signifie « somme absente » (permis par la RFC 768) : des données modifiées sont alors acceptées si la FCS est recalculée.
 - `spec/Stack.v` : trame complète, bourrage compris (`dec_enc_frame`, `enc_dec_frame`, `burst_refused`).
-- `spec/Test.v` : CRC-32("123456789") = 0xCBF43926, une trame UDP et une trame ARP fabriquées par la pile de Linux, trames fautives refusées.
+- `spec/Test.v` : CRC-32("123456789") = 0xCBF43926, une trame UDP et une trame ARP analysées et réémises à l'identique, trames fautives refusées, limites montrées (motif de 33 bits, somme UDP absente).
 
 ## Compilation
-`bash scripts/build.sh` (Rocq 9.2, switch opam `riscv-verified`) : échoue sur une preuve admise ou un axiome. Documentation : `python3 scripts/check-docs.py`.
+`bash scripts/build.sh` (Rocq 9.2 dans le `PATH`, ou dans le dossier donné par `ROCQ_BIN`) : échoue sur une preuve admise ou un axiome. Documentation : `python3 scripts/check-docs.py`.
 
 ## Limites
-Ni pilote, ni PHY, ni fragmentation, ni TCP ; pas de code extrait. Liste complète dans [docs/cadrage.md](docs/cadrage.md#non-couvert).
+Il n'y a ni circuit ni code exécutable : les fonctions ne s'exécutent que dans Rocq. Ni pilote, ni PHY, ni fragmentation, ni TCP. Liste complète dans [docs/cadrage.md](docs/cadrage.md#non-couvert).

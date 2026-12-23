@@ -1,8 +1,8 @@
 #!/bin/bash
-# Compile spec/ dans l'ordre de _CoqProject (Rocq 9.2, switch opam riscv-verified).  Sous WSL ou Linux.
+# Compile spec/ dans l'ordre de _CoqProject (Rocq 9.2 dans le PATH, ou dans $ROCQ_BIN).  Sous WSL ou Linux.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export PATH="${ROCQ_BIN:-$HOME/.opam/riscv-verified/bin}:$PATH" TERM=dumb
+export PATH="${ROCQ_BIN:+$ROCQ_BIN:}$PATH" TERM=dumb
 cd "$root"
 rm -f spec/*.vo spec/*.vos spec/*.vok   # pas de .vo d'une compilation précédente
 log=$(mktemp); trap 'rm -f "$log"' EXIT

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contrôle de la documentation bilingue (règle de CLAUDE.md, depuis le 2026-10-29).
+"""Contrôle de la documentation bilingue.
 
 Pour chaque document suivi par git (`*.md`, hors `deps/` et les `CLAUDE.md` de tout dossier) :
   - le document français `X.md` a sa traduction `X.en.md` (ou `X-full.en.md` s'il en existe une), et toute

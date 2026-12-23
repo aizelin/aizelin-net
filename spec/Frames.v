@@ -100,6 +100,72 @@ Proof.
   now rewrite Hv.
 Qed.
 
+(* ------- somme UDP au sens de la RFC 768 ------- *)
+(* champ de somme tel qu'il est reçu : octets 6 et 7 du segment *)
+Definition udp_field (l : list byte) : N := unbe (firstn 2 (skipn 6 l)).
+
+Lemma udp_covered s d u c :
+  pseudo s d (8 + len (data u)) ++ udp_hdr u c ++ data u
+  = (pseudo s d (8 + len (data u)) ++ be 2 (sport u) ++ be 2 (dport u) ++ be 2 (8 + len (data u)))
+    ++ be 2 c ++ data u.
+Proof. unfold udp_hdr. now rewrite <- !app_assoc. Qed.
+
+(* pour un champ non nul, le contrôle du récepteur de la RFC n'accepte que la valeur calculée *)
+Theorem udp_strict_vs_rfc s d u c : 0 < c < 65536 ->
+  rfc_ok (pseudo s d (8 + len (data u)) ++ udp_hdr u c ++ data u) = true <-> c = udp_sum s d u.
+Proof.
+  intros Hc. unfold udp_sum. cbv zeta. rewrite !udp_covered.
+  set (a := _ ++ be 2 (sport u) ++ _).
+  assert (Ev : Nat.Even (length a)).
+  { unfold a, pseudo. rewrite !length_app, !be_length. now exists 9%nat. }
+  assert (Nz : psum (a ++ be 2 0 ++ data u) <> 0).
+  { unfold a, pseudo. rewrite <- !app_assoc, (app_assoc (be 4 s)).
+    rewrite psum_app by (rewrite length_app, !be_length; now exists 4%nat).
+    rewrite psum_be2 by lia. lia. }
+  rewrite (cksum_verifies a (data u) c Ev (proj2 Hc) Nz).
+  destruct (N.eqb_spec (cksum (a ++ be 2 0 ++ data u)) 0); lia.
+Qed.
+
+(* la somme calculée n'est jamais nulle (zéro est émis 0xFFFF) et passe le contrôle, pseudo-en-tête compris *)
+Theorem udp_sum_verifies s d u :
+  0 < udp_sum s d u < 65536
+  /\ rfc_ok (pseudo s d (8 + len (data u)) ++ udp_hdr u (udp_sum s d u) ++ data u) = true.
+Proof.
+  pose proof (udp_sum_range s d u) as R. split; [exact R|]. now apply udp_strict_vs_rfc.
+Qed.
+Lemma enc_udp_len s d u : len (enc_udp s d u) = 8 + len (data u).
+Proof. unfold len, enc_udp, udp_hdr. rewrite !length_app, !be_length. lia. Qed.
+Theorem udp_emitted_verifies s d u : ucs u = true ->
+  rfc_ok (pseudo s d (len (enc_udp s d u)) ++ enc_udp s d u) = true.
+Proof. intros H. rewrite enc_udp_len. unfold enc_udp. rewrite H. apply udp_sum_verifies. Qed.
+
+Lemma udp_field_enc s d u : udp_field (enc_udp s d u) = if ucs u then udp_sum s d u else 0.
+Proof.
+  unfold udp_field, enc_udp, udp_hdr. set (c := if ucs u then _ else 0).
+  assert (Hc : c < 65536) by (unfold c; pose proof (udp_sum_range s d u); destruct (ucs u); lia).
+  clearbody c. rewrite <- !app_assoc. cbn [be le rev app skipn firstn].
+  change [nb (c / 256); nb c] with (be 2 c). now apply unbe_be.
+Qed.
+
+(* un champ non nul dont la somme est fausse est refusé ; un champ nul (somme absente) n'est pas contrôlé *)
+Theorem udp_bad_sum_refused s d l :
+  udp_field l <> 0 -> rfc_ok (pseudo s d (len l) ++ l) = false -> dec_udp s d l = None.
+Proof.
+  intros Hf Hr. destruct (dec_udp s d l) as [u|] eqn:E; [exfalso|reflexivity].
+  apply enc_dec_udp in E as [_ <-]. rewrite udp_field_enc in Hf.
+  destruct (ucs u) eqn:C; [|congruence]. rewrite udp_emitted_verifies in Hr by exact C. discriminate.
+Qed.
+(* un octet changé dans un segment à somme calculée est refusé, sauf s'il annule le champ de somme *)
+Theorem udp_byte_error_refused s d a b x x' u :
+  dec_udp s d (a ++ x :: b) = Some u -> ucs u = true -> x <> x' -> udp_field (a ++ x' :: b) <> 0 ->
+  dec_udp s d (a ++ x' :: b) = None.
+Proof.
+  intros H C Hx Hf. apply udp_bad_sum_refused; [exact Hf|].
+  apply enc_dec_udp in H as [_ H]. pose proof (udp_emitted_verifies s d u C) as V. rewrite H in V.
+  replace (len (a ++ x' :: b)) with (len (a ++ x :: b)) by (unfold len; now rewrite !length_app).
+  rewrite app_assoc in *. exact (byte_error_detected _ _ _ _ Hx V).
+Qed.
+
 (* ------- IPv4 sans options ------- *)
 Record ip := { tos : N; ident : N; df : bool; ttl : N; proto : N; src : N; dst : N }.
 Definition wf_ip (h : ip) (p : list byte) : Prop :=
