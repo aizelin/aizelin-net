@@ -256,4 +256,29 @@ Section Code.
         ret. eexists. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|]. split; [close_trace|].
         apply w_fin; [exact Hs|apply psum_32; lia].
   Qed.
+
+  Global Instance spec_of_ip_ok : spec_of "ip_ok" :=
+    fnspec! "ip_ok" (p : word) / (l : list byte) R ~> ok,
+    { requires k0 tr m := m =* octets p l * R /\ List.length l = 20%nat;
+      ensures K T M := M = m /\ T = tr /\ (exists k', K = k' ++ k0) /\ Zmod.unsigned ok = (if rfc_ok l then 1 else 0) }.
+
+  Lemma ip_ok_ok : program_logic_goal_for_function! ip_ok.
+  Proof.
+    repeat straightline.
+    eexists. eexists. split.
+    { cbv [LeakageWeakestPrecondition.dexprs list_map list_map_body]. ev. }
+    straightline_call.
+    { split; [eassumption|]. unfold max_len. change (Zmod.unsigned (W 20)) with 20.
+      split; [|lia]. match goal with Hl : _ = 20%nat |- _ => rewrite Hl end. reflexivity. }
+    run.
+    match goal with Hr : Zmod.unsigned _ = Z.of_N (cksum l) |- _ => rename Hr into Hc end.
+    ret. cbv [list_map list_map_body]. eexists. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
+    split; [close_trace|].
+    destruct (wsum_spec l) as (A & _ & _). unfold rfc_ok. unfold cksum in Hc.
+    cbn [Semantics.interp_binop].
+    match goal with |- context [Zmod.eqb ?c ?z] => destruct (Zmod.eqb_spec c z) as [Ex|Nx] end;
+      destruct (N.eqb_spec (wsum l) 65535) as [e|e]; try reflexivity; exfalso.
+    - rewrite Ex in Hc. change (Zmod.unsigned (W 0)) with 0 in Hc. lia.
+    - apply Nx, Zmod.unsigned_inj. rewrite Hc. change (Zmod.unsigned (W 0)) with 0. lia.
+  Qed.
 End Code.
