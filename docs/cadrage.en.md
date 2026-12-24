@@ -18,5 +18,12 @@ For each layer, `dec (enc x) = Some x` when `x` is well formed, and `dec b = Som
 - **ARP**: Ethernet and IPv4 only, request or reply.
 - **Ethernet II**: type at least 1536, payload of 46 to 1500 bytes.
 
+## Executable code: checksum (`src/ChecksumCode.v`, `proofs/`)
+- `inet_sum(p, n)` reads `n` bytes one by one (16-bit words in network order, no alignment required), accumulates on 32 bits, folds the carries twice and returns the `cksum` of the buffer, for every length `n` ≤ 131074, odd included (beyond that, the accumulator may overflow). `ip_ok(p)` returns 1 if `rfc_ok` holds for the 20 bytes at `p`, 0 otherwise: the checksum only, not version, `IHL` or length.
+- Source: `inet_sum_ok`, `ip_ok_ok` (`proofs/ChecksumC.v`). RV32IM binary, riscv-coq semantics: `inet_sum_binary`, `ip_ok_binary` (`proofs/ChecksumE2E.v`): return to the caller, result in `a0`, memory and input/output log unchanged, only caller-saved registers modified.
+- Assumptions: code loaded, executable and 4-byte aligned; stack of at least `req_stack_net` words, aligned; buffer disjoint from code and stack; call registers as in the ABI.
+- Witnesses (`proofs/ChecksumWitness.v`): IPv4 header of the UDP frame of `spec/Test.v` accepted, the same with one wrong byte refused, 25-byte UDP segment with pseudo-header; computed execution of the binary.
+- Trusted base: Rocq kernel, riscv-coq semantics, the statements above, functional and propositional extensionality. Nothing is measured or run on hardware.
+
 ## Not covered
-Board driver, PHY, hardware MAC, DMA rings, interrupts; preamble and timing; VLAN, 802.3 length-field frames, jumbo frames; IPv4 options and fragmentation, IPv6, ICMP, TCP; ARP table, routing, address filtering (a multicast source is accepted). The functions are specifications executable inside Rocq: no extraction, no C or assembly code, no speed measurement. A CRC is no protection against an attacker.
+Board driver, PHY, hardware MAC, DMA rings, interrupts; preamble and timing; VLAN, 802.3 length-field frames, jumbo frames; IPv4 options and fragmentation, IPv6, ICMP, TCP; ARP table, routing, address filtering (a multicast source is accepted). Apart from the checksum, the functions are specifications executable inside Rocq: no extraction, no C or assembly code. No speed measurement. A CRC is no protection against an attacker.

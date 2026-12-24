@@ -18,5 +18,12 @@ Pour chaque couche, `dec (enc x) = Some x` si `x` est bien formé, et `dec b = S
 - **ARP** : Ethernet et IPv4 seulement, requête ou réponse.
 - **Ethernet II** : type d'au moins 1536, charge de 46 à 1500 octets.
 
+## Code exécutable : somme de contrôle (`src/ChecksumCode.v`, `proofs/`)
+- `inet_sum(p, n)` lit `n` octets un par un (mots de 16 bits dans l'ordre du réseau, aucun alignement requis), accumule sur 32 bits, replie deux fois les retenues et rend `cksum` du tampon, pour toute longueur `n` ≤ 131074, impaire comprise (au-delà, l'accumulateur peut déborder). `ip_ok(p)` rend 1 si `rfc_ok` des 20 octets à `p`, sinon 0 : la somme seulement, ni version, ni `IHL`, ni longueur.
+- Source : `inet_sum_ok`, `ip_ok_ok` (`proofs/ChecksumC.v`). Binaire RV32IM, sémantique riscv-coq : `inet_sum_binary`, `ip_ok_binary` (`proofs/ChecksumE2E.v`) : retour à l'appelant, résultat dans `a0`, mémoire et journal d'entrées-sorties inchangés, seuls les registres sauvés par l'appelant modifiés.
+- Hypothèses : code chargé, exécutable et aligné sur 4 octets ; pile d'au moins `req_stack_net` mots, alignée ; tampon disjoint du code et de la pile ; registres d'appel selon l'ABI.
+- Témoins (`proofs/ChecksumWitness.v`) : en-tête IPv4 de la trame UDP de `spec/Test.v` accepté, le même avec un octet faux refusé, segment UDP de 25 octets avec pseudo-en-tête ; exécution calculée du binaire.
+- Base de confiance : noyau de Rocq, sémantique riscv-coq, énoncés ci-dessus, extensionnalité fonctionnelle et propositionnelle. Rien n'est mesuré ni exécuté sur matériel.
+
 ## Non couvert
-Pilote de carte, PHY, MAC matériel, anneaux DMA, interruptions ; préambule et délais ; VLAN, trames 802.3 à champ de longueur, trames géantes ; options et fragmentation IPv4, IPv6, ICMP, TCP ; table ARP, routage, filtrage des adresses (une source multidiffusée est acceptée). Les fonctions sont des spécifications exécutables dans Rocq : ni extraction, ni code C ou assembleur, ni mesure de vitesse. Un CRC n'est pas une protection contre un attaquant.
+Pilote de carte, PHY, MAC matériel, anneaux DMA, interruptions ; préambule et délais ; VLAN, trames 802.3 à champ de longueur, trames géantes ; options et fragmentation IPv4, IPv6, ICMP, TCP ; table ARP, routage, filtrage des adresses (une source multidiffusée est acceptée). Hors somme de contrôle, les fonctions sont des spécifications exécutables dans Rocq : ni extraction, ni code C ou assembleur. Aucune mesure de vitesse. Un CRC n'est pas une protection contre un attaquant.
