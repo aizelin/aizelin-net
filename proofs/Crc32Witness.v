@@ -35,6 +35,6 @@ Proof. vm_compute. reflexivity. Qed.
 (** Tampon à cheval sur la fin de l'espace d'adresses : mêmes octets, même résultat. *)
 Example crc_tour : exec_crc (2 ^ 32 - 4) (txt "123456789") = Some (0xCBF43926, true).
 Proof. vm_compute. reflexivity. Qed.
-(** Un octet faux change le résultat. *)
-Example crc_faux : exec_crc 4097 (txt "123456780") <> Some (0xCBF43926, true).
-Proof. vm_compute. discriminate. Qed.
+(** Un octet faux : autre valeur, exécution menée à son terme. *)
+Example crc_faux : exec_crc 4097 (txt "123456780") = Some (0xB2288182, true).
+Proof. vm_compute. reflexivity. Qed.
