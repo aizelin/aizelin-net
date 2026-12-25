@@ -31,6 +31,15 @@ Local Notation word := (bits 32).
 Local Notation W z := (bits.of_Z 32 z).
 Local Notation octets a l := (array ptsto (bits.of_Z 32 1) a l).
 
+(** Ce qu'il faut à l'arrivée pour appeler de nouveau : code [code] exécutable en [p_funcs], [nextPc], pile, registres définis et
+    trace de fuite présente.  La présence du code en mémoire est dite à part. *)
+Definition code_ready (code : list byte) (p_funcs stack_hi : word) (m : RM) : Prop :=
+  (forall i, 0 <= i < Z.of_nat (List.length code) -> In (Zmod.add p_funcs (bits.of_Z 32 i)) (getXAddrs m)) /\
+  getNextPc m = Zmod.add (getPc m) (bits.of_Z 32 4) /\
+  map.get (getRegs m) RegisterNames.sp = Some stack_hi /\
+  (forall r, 0 < r < 32 -> exists w, map.get (getRegs m) r = Some w) /\
+  getTrace m <> None.
+
 (** * Appel d'une fonction compilée, pour une liste de fonctions quelconque *)
 Section Gen.
   Context (fs : list (string * (list string * list string * cmd))) (instrs : list Instruction)
@@ -75,7 +84,8 @@ Lemma call_gen (args : list word) (Q : word -> Prop) (mH : mem32)
     map.get (getRegs final) 10 = Some r /\ Q r /\
     (ptsto_bytes p_funcs (instrencode instrs) * mem_available stack_lo stack_hi * R * eq mH)%sep (getMem final) /\
     map.only_differ (getRegs initial) reg_class.caller_saved (getRegs final) /\
-    getLog final = getLog initial.
+    getLog final = getLog initial /\
+    code_ready (instrencode instrs) p_funcs stack_hi final.
 Proof.
   intros He4 Hcall HX Hpf Hsplit Hstk Hstkm Hpc Hnpc Hra Hrm Hsp Hargs Hregs Htr.
   destruct (getTrace initial) as [kL|] eqn:EkL; [clear Htr|congruence].
@@ -117,7 +127,7 @@ Proof.
                 (mkMetricRiscvMachine initial riscv.Platform.MetricLogging.EmptyMetricLog)
                 Hnodup (Hc' _) Hentry Hdiv Hstkm Hpc Hra Hrm Hargs eq_refl EkL eq_refl Hmok).
   apply runsTo_steps in Run.
-  destruct Run as (n & mf & Hsteps & kH' & mH' & retvals & Hrv & (mc' & _ & Hpost) & _ & Hod & Hpcf & Hfin).
+  destruct Run as (n & mf & Hsteps & kH' & mH' & retvals & Hrv & (mc' & _ & Hpost) & HtrF & Hod & Hpcf & Hfin).
   destruct Hpost as (Hlog & Hm' & r & Hr & HQ). subst mH' retvals.
   exists n, (getMachine mf), r.
   split; [exact Hsteps|]. split; [exact Hpcf|].
@@ -133,7 +143,21 @@ Proof.
     assert (Hf : (program RV32IM p_funcs instrs * mem_available stack_lo stack_hi * R * eq mH)%sep
                    (getMem (getMachine mf))) by (exists mrest', mH; auto).
     seprewrite Hiff. ecancel_assumption. }
-  split; [exact Hod|exact Hlog].
+  split; [exact Hod|]. split; [exact Hlog|].
+  destruct Hfin as (_ & HXf & _ & HnF & HrF & HspF & _).
+  split.
+  { intros i Hi. refine (HXf _ _). intros mm Hmm.
+    apply (proj1 (sep_emp_True_r _ _)) in Hmm. apply (proj2 (Hiff _)) in Hmm.
+    pose proof (proj1 (array1_iff_eq_of_list_word_at (map := mem32) p_funcs (instrencode instrs) Hlen mm) Hmm) as Emm.
+    assert (Emm' : mm = map.of_list_word_at p_funcs (instrencode instrs)) by (first [exact Emm | exact (eq_sym Emm)]).
+    rewrite Emm'.
+    rewrite map.get_of_list_word_at; try exact _; try lia.
+    replace (Zmod.sub (Zmod.add p_funcs (bits.of_Z 32 i)) p_funcs) with (bits.of_Z 32 i) by ring.
+    rewrite bits.unsigned_of_Z_small by lia.
+    destruct (nth_error (instrencode instrs) (Z.to_nat i)) as [b|] eqn:Eb; [eauto|].
+    apply nth_error_None in Eb. lia. }
+  split; [exact HnF|]. split; [exact HspF|]. split; [exact HrF|].
+  change (getTrace (getMachine mf) = Some (g kH')) in HtrF. rewrite HtrF. discriminate.
 Qed.
 End Gen.
 
@@ -146,7 +170,9 @@ Definition req_stack_crc := match compiled_crc with Success (_, _, r) => r | _ =
 Definition binary_crc : list byte := instrencode instrs_crc.
 Definition entry_crc : Z := match map.get (map.of_list finfo_crc) "crc32" with Some z => z | None => -1 end.
 
-Eval vm_compute in (List.length binary_crc, req_stack_crc, finfo_crc).
+(** Taille du binaire en octets, mots de pile, entrée. *)
+Example taille_crc : (List.length binary_crc, req_stack_crc, finfo_crc) = (224%nat, 13, [("crc32", 0)]).
+Proof. vm_compute. reflexivity. Qed.
 
 Lemma compile_crc : compile compile_ext_call fs_crc = Success (instrs_crc, finfo_crc, req_stack_crc).
 Proof. vm_compute. reflexivity. Qed.
@@ -179,7 +205,8 @@ Definition loaded_crc (initial : RM) (p_funcs stack_lo stack_hi ret_addr : word)
   (forall r, 0 < r < 32 -> exists w, map.get (getRegs initial) r = Some w) /\
   getTrace initial <> None.
 
-(** [crc_spec] : le résultat est aussi le CRC défini par reste de polynômes (spec/Crc32.v). *)
+(** [crc_spec] : le résultat est aussi le CRC défini par reste de polynômes (spec/Crc32.v).
+    [code_ready] : à l'arrivée, un second appel est possible (voir [recall_loaded]). *)
 Theorem crc32_binary (initial : RM) (p_funcs stack_lo stack_hi ret_addr p n : word) (l : list byte)
   (R : mem32 -> Prop) :
   (ptsto_bytes p_funcs binary_crc * mem_available stack_lo stack_hi * octets p l * R)%sep (getMem initial) ->
@@ -192,7 +219,8 @@ Theorem crc32_binary (initial : RM) (p_funcs stack_lo stack_hi ret_addr p n : wo
     crc_spec (Bytes.bits l) (Z.to_N (Zmod.unsigned r)) /\
     (ptsto_bytes p_funcs binary_crc * mem_available stack_lo stack_hi * octets p l * R)%sep (getMem final) /\
     map.only_differ (getRegs initial) reg_class.caller_saved (getRegs final) /\
-    getLog final = getLog initial.
+    getLog final = getLog initial /\
+    code_ready binary_crc p_funcs stack_hi final.
 Proof.
   intros Hmem (HX & Hpf & Hstk & Hstkm & Hpc & Hnpc & Hra & Hrm & Hsp & Hregs & Htr) Ha0 Ha1 Hl.
   assert (Hs : (ptsto_bytes p_funcs binary_crc * mem_available stack_lo stack_hi * R * octets p l)%sep (getMem initial))
@@ -201,7 +229,7 @@ Proof.
   destruct entry_crc_ok as (He & He4).
   destruct (call_gen fs_crc instrs_crc finfo_crc req_stack_crc "crc32" entry_crc
               valid_crc compile_crc nodup_crc verify_crc length_crc He [p; n] (fun r => Zmod.unsigned r = Z.of_N (crc32 l)) mH
-              initial p_funcs stack_lo stack_hi ret_addr R He4) as (k & final & r & Hk & Hp & Hr & HQ & Hm & Ho & Hlog);
+              initial p_funcs stack_lo stack_hi ret_addr R He4) as (k & final & r & Hk & Hp & Hr & HQ & Hm & Ho & Hlog & Hrdy);
     try assumption.
   - intros pick_sp kH t.
     eapply LeakageSemantics.weaken_call.
@@ -214,11 +242,47 @@ Proof.
       in change (List.firstn 2 (reg_class.all reg_class.arg)) with a.
     unfold map.getmany_of_list. cbn [List.map]. rewrite Ha0, Ha1. reflexivity.
   - exists k, final, r. repeat (split; [assumption|]).
-    split; [rewrite HQ, N2Z.id; apply crc32_poly|]. split; [|split; assumption].
+    split; [rewrite HQ, N2Z.id; apply crc32_poly|]. split; [|split; [exact Ho|split; [exact Hlog|exact Hrdy] ] ].
     destruct Hm as (m3 & m4 & Hs3 & H3 & <-).
     assert (Hf : (ptsto_bytes p_funcs binary_crc * mem_available stack_lo stack_hi * R * octets p l)%sep (getMem final))
       by (exists m3, mH; auto).
     ecancel_assumption.
 Qed.
 
+(** État d'un nouvel appel : [m], où l'appelant a rechargé ra, a0, a1 et sauté à l'entrée.  Mémoire, adresses exécutables, autres
+    registres, journal et trace sont ceux de [m].  Les instructions de l'appelant ne sont pas modélisées. *)
+Definition recall (m : RM) (p_funcs ret_addr a0 a1 : word) : RM :=
+  {| getRegs := map.put (map.put (map.put (getRegs m) RegisterNames.ra ret_addr) 10 a0) 11 a1;
+     getPc := Zmod.add p_funcs (bits.of_Z 32 entry_crc);
+     getNextPc := Zmod.add (Zmod.add p_funcs (bits.of_Z 32 entry_crc)) (bits.of_Z 32 4);
+     getMem := getMem m;
+     getXAddrs := getXAddrs m;
+     getLog := getLog m;
+     getTrace := getTrace m |}.
+
+Lemma recall_loaded (m : RM) (p_funcs stack_lo stack_hi ret_addr a0 a1 : word) :
+  code_ready binary_crc p_funcs stack_hi m ->
+  Zmod.unsigned p_funcs mod 4 = 0 ->
+  4 * req_stack_crc <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) ->
+  Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod 4 = 0 ->
+  Zmod.unsigned ret_addr mod 4 = 0 ->
+  loaded_crc (recall m p_funcs ret_addr a0 a1) p_funcs stack_lo stack_hi ret_addr.
+Proof.
+  intros (HX & _ & Hsp & Hregs & Htr) Hpf Hstk Hstkm Hrm.
+  unfold loaded_crc, recall; cbn [getRegs getPc getNextPc getXAddrs getTrace].
+  split; [exact HX|]. split; [exact Hpf|]. split; [exact Hstk|]. split; [exact Hstkm|].
+  split; [reflexivity|]. split; [reflexivity|].
+  split. { rewrite !map.get_put_diff by discriminate. apply map.get_put_same. }
+  split; [exact Hrm|].
+  split. { rewrite !map.get_put_diff by discriminate. exact Hsp. }
+  split; [|exact Htr].
+  intros r Hr.
+  destruct (Z.eq_dec r 11) as [->|N1]; [rewrite map.get_put_same; eauto|rewrite map.get_put_diff by exact N1].
+  destruct (Z.eq_dec r 10) as [->|N2]; [rewrite map.get_put_same; eauto|rewrite map.get_put_diff by exact N2].
+  destruct (Z.eq_dec r RegisterNames.ra) as [->|N3]; [rewrite map.get_put_same; eauto|rewrite map.get_put_diff by exact N3].
+  exact (Hregs r Hr).
+Qed.
+
 Print Assumptions crc32_binary.
+Print Assumptions recall_loaded.
+Print Assumptions taille_crc.
