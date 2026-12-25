@@ -11,10 +11,10 @@
 import re
 import sys
 
-ATTR = re.compile(r"^(?:[\s\-+*{}]|#\[[^\]]*\]|(?:Local|Global|Polymorphic|Monomorphic|Time|Fail)\b)*")
-AXIOM = re.compile(r"(Axioms?|Parameters?|Conjectures?|Symbols?|Primitive)\b")
+ATTR = re.compile(r"^(?:[\s\-+*{}]|#\[[^\]]*\]|(?:Local|Global|Polymorphic|Monomorphic|Time|Fail|Succeed|Instructions|Redirect|Timeout\s+\d+)\b)*")
+AXIOM = re.compile(r"(Axioms?|Parameters?|Conjectures?|Symbols?|Primitive|Declare\s+(?:Instance|Module))\b")
 LOCAL = re.compile(r"(Variables?|Hypothes[ie]s|Context)\b")
-HOLE = re.compile(r"\b(Admitted|admit|give_up|bypass_check)\b")
+HOLE = re.compile(r"\b(Admitted|admit|give_up|bypass_check)\b")   # cherché attributs compris
 UNSAFE = re.compile(r"Unset\s+(Guard|Positivity|Universe)\s+Checking\b|Set\s+Type\s+In\s+Type\b|Admit\s+Obligations\b")
 
 
@@ -52,30 +52,30 @@ def sentences(path):
     for m in re.finditer(r"\.(?=\s|$)", text):
         raw = text[pos:m.start()]
         body = raw[ATTR.match(raw).end():]
-        yield text.count("\n", 0, m.start() - len(body)) + 1, body
+        yield text.count("\n", 0, m.start() - len(body)) + 1, body, raw
         pos = m.end()
-    yield text.count("\n") + 1, text[pos:]
+    yield text.count("\n") + 1, text[pos:], text[pos:]
 
 
 def sources(paths):
     errors = []
     for path in paths:
         blocks = []
-        for line, s in sentences(path):
+        for line, s, raw in sentences(path):
             m = re.match(r"(Section|Module(?:\s+Type)?|End)\s+(?:(?:Import|Export)\s+)?([\w']+)", s)
             if m and m[1] == "End":
                 if blocks:
                     blocks.pop()
             elif m and (m[1] == "Section" or ":=" not in s):
                 blocks.append(m[1])
-            hit = AXIOM.match(s) or HOLE.search(s) or UNSAFE.search(s) or ("Section" not in blocks and LOCAL.match(s))
+            hit = AXIOM.match(s) or HOLE.search(raw) or UNSAFE.search(s) or ("Section" not in blocks and LOCAL.match(s))
             if hit:
                 errors.append(f"{path}:{line} : {hit[0]}")
     return errors
 
 
 def output(path, log, allowed):
-    want = sum(bool(re.match(r"Print\s+Assumptions\b", s)) for _, s in sentences(path))
+    want = sum(bool(re.match(r"Print\s+Assumptions\b", s)) for _, s, _ in sentences(path))
     got, listing, errors = 0, False, []
     for line in open(log, encoding="utf-8", errors="replace").read().split("\n"):
         if line.startswith(("Closed under the global context", "Axioms:")):
