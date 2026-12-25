@@ -38,3 +38,8 @@ Proof. vm_compute. reflexivity. Qed.
 (** Un octet faux : autre valeur, exécution menée à son terme. *)
 Example crc_faux : exec_crc 4097 (txt "123456780") = Some (0xB2288182, true).
 Proof. vm_compute. reflexivity. Qed.
+
+Print Assumptions crc_vecteur.
+Print Assumptions crc_vide.
+Print Assumptions crc_tour.
+Print Assumptions crc_faux.
