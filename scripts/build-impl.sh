@@ -23,23 +23,7 @@ rm -f {spec,src,proofs}/*.{vo,vos,vok,glob} || exit 1   # aucune dépendance pé
 FF="-Q $B/bedrock2/src/bedrock2 bedrock2 -Q $B/compiler/src/compiler compiler -Q $B/deps/riscv-coq/src/riscv riscv -Q $B/deps/coqutil/src/coqutil coqutil -Q spec AizelinNet -Q src AizelinNet -Q proofs AizelinNet"
 ALL="spec/Bytes spec/Crc32 spec/Checksum spec/Frames spec/Stack spec/Test src/ChecksumCode proofs/Tactics proofs/ChecksumC proofs/Machine proofs/ChecksumE2E proofs/ChecksumWitness src/Crc32Code proofs/Crc32Lemmas proofs/Crc32C proofs/Crc32Witness proofs/Crc32E2E proofs/Crc32E2EWitness"
 check="$root/scripts/check-rocq.py"; mkdir -p log || exit 1
-attendus() { # théorèmes annoncés, par module
-  case $1 in
-    spec/Crc32) echo crc32_poly crc_spec_unique crc32_tab_correct burst_detected single_bit_detected ;;
-    spec/Checksum) echo byte_error_detected ;;
-    spec/Frames) echo ip_strict_vs_rfc ip_bad_sum_refused ip_wrong_field_refused ip_byte_error_refused dec_enc_udp enc_dec_udp \
-      dec_enc_ip enc_dec_ip dec_enc_arp enc_dec_arp dec_enc_eth enc_dec_eth udp_strict_vs_rfc udp_sum_verifies \
-      udp_emitted_verifies udp_bad_sum_refused udp_byte_error_refused ;;
-    spec/Stack) echo dec_enc_frame enc_dec_frame burst_refused ;;
-    proofs/ChecksumC) echo inet_sum_ok ip_ok_ok ;;
-    proofs/ChecksumE2E) echo inet_sum_binary ip_ok_binary ;;
-    proofs/ChecksumWitness) echo witness_ip_ok witness_ip_refused witness_udp_odd computed_runs ;;
-    proofs/Crc32C) echo crc32_ok ;;
-    proofs/Crc32Witness) echo crc_vecteur crc_vide crc_tour crc_faux ;;
-    proofs/Crc32E2E) echo crc32_binary ;;
-    proofs/Crc32E2EWitness) echo witness_crc witness_crc_faux witness_crc_vide computed_crc ;;
-  esac
-}
+. "$root/scripts/attendus.sh" || exit 1
 rocq_compile() { # source journal
   timeout 3000 python3 "$root/scripts/rocq-guard.py" ${GUARD_KB:-3500000} rocq compile -w -deprecated-since-9.0,-deprecated-from-Coq,-notation-overridden $FF "$1" > "$2.out" 2> "$2.err"
 }
