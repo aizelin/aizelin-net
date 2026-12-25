@@ -4,6 +4,7 @@
   check-rocq.py sources F.v...            aucun Admitted, admit, give_up, axiome déclaré (Axiom, Parameter, Conjecture..., ou
                                           Variable, Hypothesis, Context hors d'une section), ni vérification désactivée ;
                                           commentaires et chaînes sont ignorés.
+                                          Load (fichier non contrôlé) et Set Definitional UIP sont refusés aussi.
   check-rocq.py sortie F.v SORTIE [AXIOME...]
                                           SORTIE est la sortie standard de la compilation de F.v : autant de réponses que de
                                           commandes Print Assumptions dans F.v, et aucun axiome hors de la liste AXIOME.
@@ -11,11 +12,11 @@
 import re
 import sys
 
-ATTR = re.compile(r"^(?:[\s\-+*{}]|#\[[^\]]*\]|(?:Local|Global|Polymorphic|Monomorphic|Time|Fail|Succeed|Instructions|Redirect|Timeout\s+\d+)\b)*")
-AXIOM = re.compile(r"(Axioms?|Parameters?|Conjectures?|Symbols?|Primitive|Declare\s+(?:Instance|Module))\b")
+ATTR = re.compile(r"^(?:[\s\-+*{}]|#\[[^\]]*\]|(?:Local|Global|Polymorphic|Monomorphic|Program|Time|Fail|Succeed|Instructions|Redirect|Timeout\s+\d+)\b)*")
+AXIOM = re.compile(r"(Axioms?|Parameters?|Conjectures?|Symbols?|Primitive|Load|Declare\s+(?:Instance|Module))\b")
 LOCAL = re.compile(r"(Variables?|Hypothes[ie]s|Context)\b")
 HOLE = re.compile(r"\b(Admitted|admit|give_up|bypass_check)\b")   # cherché attributs compris
-UNSAFE = re.compile(r"Unset\s+(Guard|Positivity|Universe)\s+Checking\b|Set\s+Type\s+In\s+Type\b|Admit\s+Obligations\b")
+UNSAFE = re.compile(r"Unset\s+(Guard|Positivity|Universe)\s+Checking\b|Set\s+Type\s+In\s+Type\b|Set\s+Definitional\s+UIP\b|Admit\s+Obligations\b")
 
 
 def strip(text):
