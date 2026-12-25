@@ -1,6 +1,6 @@
 (** Bout en bout : le binaire RV32IM de [inet_sum] et [ip_ok] (compilateur prouvé de bedrock2), exécuté par la sémantique
     riscv-coq ([Run.run1 RV32IM], machine [Minimal]), revient à l'appelant avec dans a0 la somme de contrôle du modèle, mémoire
-    inchangée.  Théorèmes : [inet_sum_binary], [ip_ok_binary] ; témoins : ChecksumWitness.v. *)
+    inchangée hors de la pile fournie.  Théorèmes : [inet_sum_binary], [ip_ok_binary] ; témoins : ChecksumWitness.v. *)
 From Stdlib Require Import ZArith List String Lia.
 Import ListNotations.
 Require Import coqutil.Byte coqutil.Map.Interface coqutil.Map.Properties coqutil.Map.OfListWord coqutil.Tactics.fwd.
@@ -104,7 +104,8 @@ Definition net_run (f : string) (p_funcs stack_hi ret_addr : word)
     fs_net instrs_net finfo_net req_stack_net f p_funcs stack_hi ret_addr (entry f) valid_net compile_net.
 
 (** Énoncé machine commun : un appel source qui ne modifie ni la trace ni la mémoire et rend un mot [r] vérifiant [Q]
-    s'exécute sur le binaire avec le même résultat dans a0, toute la mémoire conservée. *)
+    s'exécute sur le binaire avec le même résultat dans a0 et la même mémoire, sauf le contenu de la pile
+    [stack_lo, stack_hi). *)
 Lemma binary_call (f : string) (args : list word) (Q : word -> Prop) (mH : mem32)
   (initial : RM) (p_funcs stack_lo stack_hi ret_addr : word) (R : mem32 -> Prop) :
   map.get (map.of_list finfo_net) f = Some (entry f) ->
