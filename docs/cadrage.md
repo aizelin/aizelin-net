@@ -27,5 +27,11 @@ Pour chaque couche, `dec (enc x) = Some x` si `x` est bien formé, et `dec b = S
 - Témoins (`proofs/ChecksumWitness.v`) : en-tête IPv4 de la trame UDP de `spec/Test.v` accepté, le même avec un octet faux refusé, segment UDP de 25 octets avec pseudo-en-tête ; exécution calculée du binaire. Aucune de ces entrées ne produit de retenue au second repli : les exécutions calculées ne le contrôlent pas.
 - Base de confiance : noyau de Rocq, sémantique riscv-coq, énoncés ci-dessus, extensionnalité fonctionnelle et propositionnelle. Rien n'est mesuré ni exécuté sur matériel.
 
+## Code exécutable : CRC-32 (`src/Crc32Code.v`, `proofs/Crc32Lemmas.v`, `proofs/Crc32C.v`)
+- `crc32(p, n)` lit `n` octets un par un et fait huit pas par octet, sans table ni branchement sur les données ; il rend `crc32` du tampon (`spec/Crc32.v`), donc le CRC d'IEEE 802.3 (`crc32_poly`), pour toute longueur `n` < 2^32.
+- Source : `crc32_ok` : terminaison, mémoire et journal d'entrées-sorties inchangés, sans axiome. Hypothèse : `n` octets lisibles à partir de `p`. Aucun théorème sur le binaire ; l'indépendance du temps vis-à-vis des données n'est pas énoncée.
+- La FCS s'écrit octet de poids faible en premier (`add_fcs`) ; ni l'écriture ni le contrôle de la FCS (`fcs_ok`) n'existent en code.
+- Témoins (`proofs/Crc32Witness.v`) : exécution calculée du source par l'interpréteur de bedrock2 : "123456789" donne 0xCBF43926, tampon vide, tampon qui fait le tour des adresses, octet faux.
+
 ## Non couvert
-Pilote de carte, PHY, MAC matériel, anneaux DMA, interruptions ; préambule et délais ; VLAN, trames 802.3 à champ de longueur, trames géantes ; options et fragmentation IPv4, IPv6, ICMP, TCP ; table ARP, routage, filtrage des adresses (une source multidiffusée est acceptée). Hors somme de contrôle, les fonctions sont des spécifications exécutables dans Rocq : ni extraction, ni code C ou assembleur. Aucune mesure de vitesse. Un CRC n'est pas une protection contre un attaquant.
+Pilote de carte, PHY, MAC matériel, anneaux DMA, interruptions ; préambule et délais ; VLAN, trames 802.3 à champ de longueur, trames géantes ; options et fragmentation IPv4, IPv6, ICMP, TCP ; table ARP, routage, filtrage des adresses (une source multidiffusée est acceptée). Hors somme de contrôle et CRC-32, les fonctions sont des spécifications exécutables dans Rocq : ni extraction, ni code C ou assembleur. Aucune mesure de vitesse. Un CRC n'est pas une protection contre un attaquant.

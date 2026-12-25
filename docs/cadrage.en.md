@@ -27,5 +27,11 @@ For each layer, `dec (enc x) = Some x` when `x` is well formed, and `dec b = Som
 - Witnesses (`proofs/ChecksumWitness.v`): IPv4 header of the UDP frame of `spec/Test.v` accepted, the same with one wrong byte refused, 25-byte UDP segment with pseudo-header; computed execution of the binary. None of these inputs produces a carry in the second fold: the computed executions do not check it.
 - Trusted base: Rocq kernel, riscv-coq semantics, the statements above, functional and propositional extensionality. Nothing is measured or run on hardware.
 
+## Executable code: CRC-32 (`src/Crc32Code.v`, `proofs/Crc32Lemmas.v`, `proofs/Crc32C.v`)
+- `crc32(p, n)` reads `n` bytes one by one and performs eight steps per byte, with no table and no branch on the data; it returns `crc32` of the buffer (`spec/Crc32.v`), hence the IEEE 802.3 CRC (`crc32_poly`), for every length `n` < 2^32.
+- Source: `crc32_ok`: termination, memory and input/output log unchanged, no axiom. Hypothesis: `n` readable bytes from `p`. No theorem on the binary; independence of timing from the data is not stated.
+- The FCS is written least significant byte first (`add_fcs`); neither writing nor checking the FCS (`fcs_ok`) exists as code.
+- Witnesses (`proofs/Crc32Witness.v`): computed execution of the source by the bedrock2 interpreter: "123456789" gives 0xCBF43926, empty buffer, buffer wrapping around the address space, wrong byte.
+
 ## Not covered
-Board driver, PHY, hardware MAC, DMA rings, interrupts; preamble and timing; VLAN, 802.3 length-field frames, jumbo frames; IPv4 options and fragmentation, IPv6, ICMP, TCP; ARP table, routing, address filtering (a multicast source is accepted). Apart from the checksum, the functions are specifications executable inside Rocq: no extraction, no C or assembly code. No speed measurement. A CRC is no protection against an attacker.
+Board driver, PHY, hardware MAC, DMA rings, interrupts; preamble and timing; VLAN, 802.3 length-field frames, jumbo frames; IPv4 options and fragmentation, IPv6, ICMP, TCP; ARP table, routing, address filtering (a multicast source is accepted). Apart from the checksum and CRC-32, the functions are specifications executable inside Rocq: no extraction, no C or assembly code. No speed measurement. A CRC is no protection against an attacker.

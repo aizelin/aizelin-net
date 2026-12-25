@@ -16,7 +16,7 @@ rsync -a --delete --exclude '*.vo*' --exclude '*.glob' "$root/spec" "$root/src" 
 cd "$WORK" || exit 1
 rm -f {spec,src,proofs}/*.{vo,vos,vok,glob} || exit 1   # aucune dépendance périmée
 FF="-Q $B/bedrock2/src/bedrock2 bedrock2 -Q $B/compiler/src/compiler compiler -Q $B/deps/riscv-coq/src/riscv riscv -Q $B/deps/coqutil/src/coqutil coqutil -Q spec AizelinNet -Q src AizelinNet -Q proofs AizelinNet"
-ALL="spec/Bytes spec/Crc32 spec/Checksum spec/Frames spec/Stack spec/Test src/ChecksumCode proofs/Tactics proofs/ChecksumC proofs/Machine proofs/ChecksumE2E proofs/ChecksumWitness"
+ALL="spec/Bytes spec/Crc32 spec/Checksum spec/Frames spec/Stack spec/Test src/ChecksumCode proofs/Tactics proofs/ChecksumC proofs/Machine proofs/ChecksumE2E proofs/ChecksumWitness src/Crc32Code proofs/Crc32Lemmas proofs/Crc32C proofs/Crc32Witness"
 check="$root/scripts/check-rocq.py"; mkdir -p log
 for f in spec/*.v src/*.v proofs/*.v; do
   case " $ALL " in *" ${f%.v} "*) ;; *) echo "ECHEC $f : absent de la liste"; exit 1 ;; esac
