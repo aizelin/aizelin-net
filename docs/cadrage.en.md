@@ -19,10 +19,12 @@ For each layer, `dec (enc x) = Some x` when `x` is well formed, and `dec b = Som
 - **Ethernet II**: type at least 1536, payload of 46 to 1500 bytes.
 
 ## Executable code: checksum (`src/ChecksumCode.v`, `proofs/`)
-- `inet_sum(p, n)` reads `n` bytes one by one (16-bit words in network order, no alignment required), accumulates on 32 bits, folds the carries twice and returns the `cksum` of the buffer, for every length `n` ≤ 131074, odd included (beyond that, the accumulator may overflow). `ip_ok(p)` returns 1 if `rfc_ok` holds for the 20 bytes at `p`, 0 otherwise: the checksum only, not version, `IHL` or length.
-- Source: `inet_sum_ok`, `ip_ok_ok` (`proofs/ChecksumC.v`). RV32IM binary, riscv-coq semantics: `inet_sum_binary`, `ip_ok_binary` (`proofs/ChecksumE2E.v`): return to the caller, result in `a0`, memory and input/output log unchanged, only caller-saved registers modified.
-- Assumptions: code loaded, executable and 4-byte aligned; stack of at least `req_stack_net` words, aligned; buffer disjoint from code and stack; call registers as in the ABI.
-- Witnesses (`proofs/ChecksumWitness.v`): IPv4 header of the UDP frame of `spec/Test.v` accepted, the same with one wrong byte refused, 25-byte UDP segment with pseudo-header; computed execution of the binary.
+- `inet_sum(p, n)` reads `n` bytes one by one (16-bit words in network order, no alignment required), accumulates on 32 bits, folds the carries twice and returns the `cksum` of the buffer, for every length `n` ≤ 131074, odd included (beyond that, the accumulator may overflow). `ip_ok(p)` returns 1 if `rfc_ok` holds for the 20 bytes at `p`, 0 otherwise: the checksum only, not version, `IHL` or total length.
+- Limits of `ip_ok`: it is only valid for a header with `IHL` = 5 (with options, the checksum covers `IHL` × 4 bytes); it also accepts the field 0xFFFF when the computed value is 0, which `dec_ip` refuses (`ip_strict_vs_rfc`).
+- `inet_sum` returns the numeric value of the field: the caller writes it most significant byte first (a direct `sh` on RV32, which is little-endian, swaps the two bytes).
+- Source: `inet_sum_ok`, `ip_ok_ok` (`proofs/ChecksumC.v`). RV32IM binary, riscv-coq semantics: `inet_sum_binary`, `ip_ok_binary` (`proofs/ChecksumE2E.v`): return to the caller, result in `a0`, memory unchanged outside the stack, input/output log unchanged, only caller-saved registers modified.
+- Assumptions: code loaded, executable, at an address that is a multiple of 4; `pc` at the function entry, `nextPc` = `pc` + 4; return address `ra` a multiple of 4; registers `x1` to `x31` defined; input/output trace present; stack of at least `req_stack_net` words, of a size that is a multiple of 4, `sp` at its top; buffer disjoint from code and stack; arguments in `a0` (and `a1`); buffer of `n` ≤ 131074 bytes for `inet_sum`, of 20 bytes for `ip_ok`.
+- Witnesses (`proofs/ChecksumWitness.v`): IPv4 header of the UDP frame of `spec/Test.v` accepted, the same with one wrong byte refused, 25-byte UDP segment with pseudo-header; computed execution of the binary. None of these inputs produces a carry in the second fold: the computed executions do not check it.
 - Trusted base: Rocq kernel, riscv-coq semantics, the statements above, functional and propositional extensionality. Nothing is measured or run on hardware.
 
 ## Not covered
