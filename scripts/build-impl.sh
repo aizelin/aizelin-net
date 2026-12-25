@@ -9,6 +9,7 @@
 # un axiome non prévu (permis : extensionnalité, dans *E2E et *Witness).
 # Chaque théorème de la liste attendus() doit exister dans son module : un fichier produit ici, hors des sources, en demande les
 # axiomes à Rocq (log/Axiomes_*.v), que les sources contiennent ou non un Print Assumptions. L'énoncé n'est pas contrôlé.
+# restreints() nomme ceux qui sont tenus à moins : aucun axiome, ou l'extensionnalité fonctionnelle seule.
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 B=${DEPS:?indiquer DEPS, le dossier d\'un bedrock2 construit}; WORK=${WORK:-$HOME/net-impl}
@@ -54,6 +55,15 @@ for m in $todo; do
   rocq_compile "$a.v" "$a" && python3 "$check" sortie "$a.v" "$a.out" $ax ||
     { cat "$a.err"; rm -f "$m.vo"; echo "ECHEC $m : théorème attendu absent ou axiome non prévu"; exit 1; }
   echo "axiomes conformes : $noms"
+  for niveau in aucun fonctionnelle; do
+    noms=$(restreints "$m" $niveau); [ -n "$noms" ] || continue
+    case $niveau in aucun) ax= ;; *) ax=FunctionalExtensionality.functional_extensionality_dep ;; esac
+    a="log/Axiomes_${M}_$niveau"
+    { echo "From AizelinNet Require $M."; for t in $noms; do echo "Print Assumptions AizelinNet.$M.$t."; done; } > "$a.v" || exit 1
+    rocq_compile "$a.v" "$a" && python3 "$check" sortie "$a.v" "$a.out" $ax ||
+      { cat "$a.err"; rm -f "$m.vo"; echo "ECHEC $m : axiome au-delà du niveau « $niveau »"; exit 1; }
+    echo "axiomes, niveau $niveau : $noms"
+  done
 done
 n=$(wc -w <<< "$todo"); total=$(wc -w <<< "$ALL")
 if [ "$n" -eq "$total" ]; then echo PASS; else echo "PARTIEL : $n modules sur $total compilés"; fi
