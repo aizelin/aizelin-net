@@ -89,6 +89,13 @@ Proof.
   change (2 ^ 32) with 4294967296. unfold cksum. rewrite Z.mod_small by lia. lia.
 Qed.
 
+(** [apply w_fin] après lecture de la forme du but : sur un code sans les deux replis, l'unification directe ne finit pas. *)
+Ltac fin_replis :=
+  lazymatch goal with
+  | |- Zmod.unsigned (Zmod.sub _ (Zmod.add (Zmod.and (Zmod.add (Zmod.and ?s _) (Zmod.sru ?s _)) _) _)) = _ => apply (w_fin s)
+  | _ => fail "deux replis attendus"
+  end.
+
 (** [b * 256]. *)
 Lemma w_haut (b : byte) : Zmod.unsigned (Semantics.slu (W (byte.unsigned b)) (W 8)) = 256 * Z.of_N (bn b).
 Proof.
@@ -248,13 +255,13 @@ Section Code.
         assert (Hr2 : 0 <= Z.of_N (psum l) < 2 ^ 32) by (apply psum_32; lia).
         run.
         ret. eexists. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|]. split; [close_trace|].
-        apply w_fin; [|apply psum_32; lia]. rewrite Hs2.
+        fin_replis; [|apply psum_32; lia]. rewrite Hs2.
         apply w_add; [reflexivity|apply w_haut|rewrite <- Hs2; apply psum_32; lia].
       + assert (Ef : firstn k l = l).
         { apply firstn_all2. rewrite Hn in Hc. lia. }
         rewrite Ef in Hs. run.
         ret. eexists. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|]. split; [close_trace|].
-        apply w_fin; [exact Hs|apply psum_32; lia].
+        fin_replis; [exact Hs|apply psum_32; lia].
   Qed.
 
   Global Instance spec_of_ip_ok : spec_of "ip_ok" :=
