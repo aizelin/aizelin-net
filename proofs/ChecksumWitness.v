@@ -170,8 +170,10 @@ Definition obs (f : string) (l : list byte) (a1 : Z) : option Z :=
 
 Example computed_runs :
   [obs "ip_ok" hdr 0; obs "ip_ok" bad_hdr 0; obs "inet_sum" seg 25; obs "inet_sum" hdr 20; obs "inet_sum" [] 0;
-   obs "inet_sum" [Byte.xab] 1]
-  = [Some 1; Some 0; Some 0; Some 0; Some 65535; Some (65535 - 0xAB00)].
+   obs "inet_sum" [Byte.xab] 1;
+   (* retenue au second repli : 0x1FFFF, puis 0x10000, puis 1 *)
+   obs "inet_sum" [Byte.xff; Byte.xff; Byte.xff; Byte.xff; Byte.x00; Byte.x01] 6]
+  = [Some 1; Some 0; Some 0; Some 0; Some 65535; Some (65535 - 0xAB00); Some 65534].
 Proof. vm_compute. reflexivity. Qed.
 
 Print Assumptions witness_ip_ok.
