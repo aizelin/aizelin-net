@@ -8,8 +8,9 @@ attendus() { # théorèmes annoncés, par module
       udp_emitted_verifies udp_bad_sum_refused udp_byte_error_refused ;;
     spec/Stack) echo dec_enc_frame enc_dec_frame burst_refused ;;
     proofs/ChecksumC) echo inet_sum_ok ip_ok_ok ;;
-    proofs/ChecksumE2E) echo inet_sum_binary ip_ok_binary ;;
-    proofs/ChecksumWitness) echo witness_ip_ok witness_ip_refused witness_udp_odd computed_runs ;;
+    proofs/ChecksumE2E) echo inet_sum_binary ip_ok_binary recall_net_loaded ;;
+    proofs/ChecksumWitness) echo witness_ip_ok witness_ip_refused witness_udp_odd computed_runs \
+      witness_net_deux_appels noexec_net_echoue ;;
     proofs/Crc32C) echo crc32_ok ;;
     proofs/Crc32Witness) echo crc_vecteur crc_vide crc_tour crc_faux ;;
     proofs/Crc32E2E) echo crc32_binary recall_loaded taille_crc ;;
@@ -20,6 +21,8 @@ attendus() { # théorèmes annoncés, par module
 restreints() { # théorèmes tenus à moins d'axiomes que leur module, par module et niveau (aucun, fonctionnelle)
   case $1/$2 in
     proofs/Crc32Witness/aucun) echo crc_vecteur crc_vide crc_tour crc_faux ;;
+    proofs/ChecksumE2E/aucun) echo recall_net_loaded ;;
+    proofs/ChecksumWitness/fonctionnelle) echo noexec_net_echoue ;;
     proofs/Crc32E2E/aucun) echo recall_loaded taille_crc ;;
     proofs/Crc32E2EWitness/fonctionnelle) echo computed_crc noexec_echoue ;;
   esac

@@ -31,15 +31,6 @@ Local Notation word := (bits 32).
 Local Notation W z := (bits.of_Z 32 z).
 Local Notation octets a l := (array ptsto (bits.of_Z 32 1) a l).
 
-(** Ce qu'il faut à l'arrivée pour appeler de nouveau : code [code] exécutable en [p_funcs], [nextPc], pile, registres définis et
-    trace de fuite présente.  La présence du code en mémoire est dite à part. *)
-Definition code_ready (code : list byte) (p_funcs stack_hi : word) (m : RM) : Prop :=
-  (forall i, 0 <= i < Z.of_nat (List.length code) -> In (Zmod.add p_funcs (bits.of_Z 32 i)) (getXAddrs m)) /\
-  getNextPc m = Zmod.add (getPc m) (bits.of_Z 32 4) /\
-  map.get (getRegs m) RegisterNames.sp = Some stack_hi /\
-  (forall r, 0 < r < 32 -> exists w, map.get (getRegs m) r = Some w) /\
-  getTrace m <> None.
-
 (** * Appel d'une fonction compilée, pour une liste de fonctions quelconque *)
 Section Gen.
   Context (fs : list (string * (list string * list string * cmd))) (instrs : list Instruction)

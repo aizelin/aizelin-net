@@ -1,6 +1,6 @@
 (** Témoins de [ChecksumE2E] sur la trame UDP de spec/Test.v : états initiaux concrets vérifiant toutes les hypothèses des deux
     théorèmes (en-tête IPv4 accepté, le même avec un octet faux refusé, segment UDP de longueur impaire avec pseudo-en-tête),
-    et exécution calculée du binaire depuis ces états, sans les preuves du compilateur.
+    et exécution calculée du binaire depuis ces états, sans les preuves du compilateur.  Deux appels à la suite depuis un même état.
     Disposition : binaire en 0, 200 octets de pile, puis le tampon ; adresse de retour 4096 (hors mémoire). *)
 From Stdlib Require Import ZArith NArith List Lia String.
 Import ListNotations.
@@ -176,7 +176,72 @@ Example computed_runs :
   = [Some 1; Some 0; Some 0; Some 0; Some 65535; Some (65535 - 0xAB00); Some 65534].
 Proof. vm_compute. reflexivity. Qed.
 
+(** * Deux appels à la suite : en-tête juste, puis en-tête faux juste derrière *)
+Definition bufb : word := Eval vm_compute in (W (blen + 220)).
+Definition init_two : RM := init "ip_ok" (hdr ++ bad_hdr) (W 0).
+(** Toute la mémoire : code, pile (contenu quelconque), les deux en-têtes. *)
+Definition mem_two : mem32 -> Prop :=
+  (ptsto_bytes (W 0) binary_net * mem_available stack_lo0 stack_hi0 * octets buf0 hdr * octets bufb bad_hdr)%sep.
+
+Lemma init_mem_two : mem_two (getMem init_two).
+Proof.
+  pose proof (init_mem "ip_ok" (hdr ++ bad_hdr) (W 0) ltac:(vm_compute; discriminate)) as H.
+  apply (proj1 (sep_emp_True_r _ _)) in H. unfold mem_two, init_two.
+  seprewrite_in (@array_append' 32 _ mem32 _ byte) H.
+  replace bufb with (Zmod.add buf0 (Zmod.mul (W 1) (W (Z.of_nat (List.length hdr))))) by (vm_compute; reflexivity).
+  unfold ptsto_bytes in *. ecancel_assumption.
+Qed.
+
+(** Premier appel, [ip_ok] sur l'en-tête juste (retour en 4096) ; second, [inet_sum] sur l'en-tête faux (retour en 4100),
+    depuis l'état final du premier où seuls pc, ra, a0 et a1 sont rechargés ([recall_net]).  Mémoire hors pile inchangée
+    après chacun. *)
+Theorem witness_net_deux_appels : exists k1 final1 r1 k2 final2 r2,
+  steps k1 init_two = Some final1 /\ getPc final1 = ret0 /\
+  map.get (getRegs final1) 10 = Some r1 /\ Zmod.unsigned r1 = 1 /\
+  mem_two (getMem final1) /\ code_ready binary_net (W 0) stack_hi0 final1 /\
+  steps k2 (recall_net "inet_sum" final1 (W 0) (W 4100) bufb (W 20)) = Some final2 /\ getPc final2 = W 4100 /\
+  map.get (getRegs final2) 10 = Some r2 /\ Zmod.unsigned r2 <> 0 /\
+  mem_two (getMem final2) /\ code_ready binary_net (W 0) stack_hi0 final2 /\
+  getLog final2 = [].
+Proof.
+  destruct (ip_ok_binary init_two (W 0) stack_lo0 stack_hi0 ret0 buf0 hdr (octets bufb bad_hdr))
+    as (k1 & f1 & r1 & Hs1 & Hp1 & Hr1 & Hv1 & Hm1 & _ & Hl1 & Hc1).
+  - exact init_mem_two.
+  - apply init_loaded.
+  - vm_compute. reflexivity.
+  - reflexivity.
+  - destruct (inet_sum_binary (recall_net "inet_sum" f1 (W 0) (W 4100) bufb (W 20)) (W 0) stack_lo0 stack_hi0 (W 4100)
+                bufb (W 20) bad_hdr (octets buf0 hdr))
+      as (k2 & f2 & r2 & Hs2 & Hp2 & Hr2 & Hv2 & Hm2 & _ & Hl2 & Hc2).
+    + cbn [recall_net getMem]. ecancel_assumption.
+    + apply recall_net_loaded; [exact Hc1|reflexivity|vm_compute; discriminate|vm_compute; reflexivity|vm_compute; reflexivity].
+    + cbn [recall_net getRegs]. rewrite map.get_put_diff by discriminate. apply map.get_put_same.
+    + cbn [recall_net getRegs]. apply map.get_put_same.
+    + vm_compute. reflexivity.
+    + vm_compute. discriminate.
+    + exists k1, f1, r1, k2, f2, r2.
+      split; [exact Hs1|]. split; [exact Hp1|]. split; [exact Hr1|].
+      split; [rewrite Hv1; vm_compute; reflexivity|].
+      split; [exact Hm1|]. split; [exact Hc1|].
+      split; [exact Hs2|]. split; [exact Hp2|]. split; [exact Hr2|].
+      split; [rewrite Hv2; vm_compute; discriminate|].
+      split; [unfold mem_two; ecancel_assumption|]. split; [exact Hc2|].
+      rewrite Hl2. cbn [recall_net getLog]. rewrite Hl1. reflexivity.
+Qed.
+
+(** Hypothèse violée : code non exécutable, la machine échoue au premier pas (échec du modèle, pas manque de pas). *)
+Definition init_noexec : RM :=
+  let m := init "ip_ok" hdr (W 0) in
+  {| getRegs := getRegs m; getPc := getPc m; getNextPc := getNextPc m; getMem := getMem m; getXAddrs := [];
+     getLog := getLog m; getTrace := getTrace m |}.
+Example noexec_net_echoue :
+  (match stepf init_noexec with None => true | _ => false end,
+   match stepf (init "ip_ok" hdr (W 0)) with None => true | _ => false end) = (true, false).
+Proof. vm_compute. reflexivity. Qed.
+
 Print Assumptions witness_ip_ok.
 Print Assumptions witness_ip_refused.
 Print Assumptions witness_udp_odd.
 Print Assumptions computed_runs.
+Print Assumptions witness_net_deux_appels.
+Print Assumptions noexec_net_echoue.

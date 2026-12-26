@@ -1,6 +1,7 @@
 (** Bout en bout : le binaire RV32IM de [inet_sum] et [ip_ok] (compilateur prouvé de bedrock2), exécuté par la sémantique
     riscv-coq ([Run.run1 RV32IM], machine [Minimal]), revient à l'appelant avec dans a0 la somme de contrôle du modèle, mémoire
-    inchangée hors de la pile fournie.  Théorèmes : [inet_sum_binary], [ip_ok_binary] ; témoins : ChecksumWitness.v. *)
+    inchangée hors de la pile fournie, et laisse un état depuis lequel un autre appel est possible ([code_ready],
+    [recall_net_loaded]).  Théorèmes : [inet_sum_binary], [ip_ok_binary] ; témoins : ChecksumWitness.v. *)
 From Stdlib Require Import ZArith List String Lia.
 Import ListNotations.
 Require Import coqutil.Byte coqutil.Map.Interface coqutil.Map.Properties coqutil.Map.OfListWord coqutil.Tactics.fwd.
@@ -94,6 +95,15 @@ Proof.
   unfold ext0 in *; contradiction.
 Qed.
 
+(** Ce qu'il faut à l'arrivée pour appeler de nouveau : code [code] exécutable en [p_funcs], [nextPc], pile, registres définis et
+    trace de fuite présente.  La présence du code en mémoire est dite à part. *)
+Definition code_ready (code : list byte) (p_funcs stack_hi : word) (m : RM) : Prop :=
+  (forall i, 0 <= i < Z.of_nat (List.length code) -> In (Zmod.add p_funcs (bits.of_Z 32 i)) (getXAddrs m)) /\
+  getNextPc m = Zmod.add (getPc m) (bits.of_Z 32 4) /\
+  map.get (getRegs m) RegisterNames.sp = Some stack_hi /\
+  (forall r, 0 < r < 32 -> exists w, map.get (getRegs m) r = Some w) /\
+  getTrace m <> None.
+
 (** * Le compilateur *)
 Definition net_run (f : string) (p_funcs stack_hi ret_addr : word)
   (Hentry : map.get (map.of_list finfo_net) f = Some (entry f)) :=
@@ -131,7 +141,8 @@ Lemma binary_call (f : string) (args : list word) (Q : word -> Prop) (mH : mem32
     map.get (getRegs final) 10 = Some r /\ Q r /\
     (ptsto_bytes p_funcs binary_net * mem_available stack_lo stack_hi * R * eq mH)%sep (getMem final) /\
     map.only_differ (getRegs initial) reg_class.caller_saved (getRegs final) /\
-    getLog final = getLog initial.
+    getLog final = getLog initial /\
+    code_ready binary_net p_funcs stack_hi final.
 Proof.
   intros Hentry He0 He4 Hcall HX Hpf Hsplit Hstk Hstkm Hpc Hnpc Hra Hrm Hsp Hargs Hregs Htr.
   destruct (getTrace initial) as [kL|] eqn:EkL; [clear Htr|congruence].
@@ -175,7 +186,7 @@ Proof.
                 (mkMetricRiscvMachine initial riscv.Platform.MetricLogging.EmptyMetricLog)
                 nodup_net (Hc' _) Hentry Hdiv Hstkm Hpc Hra Hrm Hargs eq_refl EkL eq_refl Hmok).
   apply runsTo_steps in Run.
-  destruct Run as (n & mf & Hsteps & kH' & mH' & retvals & Hrv & (mc' & _ & Hpost) & _ & Hod & Hpcf & Hfin).
+  destruct Run as (n & mf & Hsteps & kH' & mH' & retvals & Hrv & (mc' & _ & Hpost) & HtrF & Hod & Hpcf & Hfin).
   destruct Hpost as (Hlog & Hm' & r & Hr & HQ). subst mH' retvals.
   exists n, (getMachine mf), r.
   split; [exact Hsteps|]. split; [exact Hpcf|].
@@ -191,7 +202,23 @@ Proof.
     assert (Hf : (program RV32IM p_funcs instrs_net * mem_available stack_lo stack_hi * R * eq mH)%sep
                    (getMem (getMachine mf))) by (exists mrest', mH; auto).
     unfold binary_net. seprewrite Hiff. ecancel_assumption. }
-  split; [exact Hod|exact Hlog].
+  split; [exact Hod|]. split; [exact Hlog|].
+  assert (Hlen : Z.of_nat (List.length binary_net) <= 2 ^ 32)
+    by (let n := eval vm_compute in (List.length binary_net) in change (List.length binary_net) with n; cbv; discriminate).
+  destruct Hfin as (_ & HXf & _ & HnF & HrF & HspF & _).
+  split.
+  { intros i Hi. refine (HXf _ _). intros mm Hmm.
+    apply (proj1 (sep_emp_True_r _ _)) in Hmm. apply (proj2 (Hiff _)) in Hmm.
+    pose proof (proj1 (array1_iff_eq_of_list_word_at (map := mem32) p_funcs binary_net Hlen mm) Hmm) as Emm.
+    assert (Emm' : mm = map.of_list_word_at p_funcs binary_net) by (first [exact Emm | exact (eq_sym Emm)]).
+    rewrite Emm'.
+    rewrite map.get_of_list_word_at; try exact _; try lia.
+    replace (Zmod.sub (Zmod.add p_funcs (bits.of_Z 32 i)) p_funcs) with (bits.of_Z 32 i) by ring.
+    rewrite bits.unsigned_of_Z_small by lia.
+    destruct (nth_error binary_net (Z.to_nat i)) as [b|] eqn:Eb; [eauto|].
+    apply nth_error_None in Eb. lia. }
+  split; [exact HnF|]. split; [exact HspF|]. split; [exact HrF|].
+  change (getTrace (getMachine mf) = Some (g kH')) in HtrF. rewrite HtrF. discriminate.
 Qed.
 
 (** * Les deux théorèmes sur le binaire *)
@@ -227,7 +254,8 @@ Theorem inet_sum_binary (initial : RM) (p_funcs stack_lo stack_hi ret_addr p n :
     map.get (getRegs final) 10 = Some r /\ Zmod.unsigned r = Z.of_N (cksum l) /\
     (ptsto_bytes p_funcs binary_net * mem_available stack_lo stack_hi * octets p l * R)%sep (getMem final) /\
     map.only_differ (getRegs initial) reg_class.caller_saved (getRegs final) /\
-    getLog final = getLog initial.
+    getLog final = getLog initial /\
+    code_ready binary_net p_funcs stack_hi final.
 Proof.
   intros Hmem (HX & Hpf & Hstk & Hstkm & Hpc & Hnpc & Hra & Hrm & Hsp & Hregs & Htr) Ha0 Ha1 Hl Hn.
   assert (Hs : (ptsto_bytes p_funcs binary_net * mem_available stack_lo stack_hi * R * octets p l)%sep (getMem initial))
@@ -235,7 +263,7 @@ Proof.
   destruct Hs as (m1 & mH & Hms & H1 & H2).
   destruct entry_inet as (He & He0 & He4).
   destruct (binary_call "inet_sum" [p; n] (fun r => Zmod.unsigned r = Z.of_N (cksum l)) mH
-              initial p_funcs stack_lo stack_hi ret_addr R He He0 He4) as (k & final & r & Hk & Hp & Hr & HQ & Hm & Ho & Hlog);
+              initial p_funcs stack_lo stack_hi ret_addr R He He0 He4) as (k & final & r & Hk & Hp & Hr & HQ & Hm & Ho & Hlog & Hrdy);
     try assumption.
   - intros pick_sp kH t.
     eapply LeakageSemantics.weaken_call.
@@ -247,7 +275,7 @@ Proof.
   - unfold arg_regs_contain. cbn [List.length]. let a := eval vm_compute in (List.firstn 2 (reg_class.all reg_class.arg))
       in change (List.firstn 2 (reg_class.all reg_class.arg)) with a.
     unfold map.getmany_of_list. cbn [List.map]. rewrite Ha0, Ha1. reflexivity.
-  - exists k, final, r. repeat (split; [assumption|]). split; [|split; assumption].
+  - exists k, final, r. repeat (split; [assumption|]). split; [|split; [exact Ho|split; [exact Hlog|exact Hrdy] ] ].
     destruct Hm as (m3 & m4 & Hs3 & H3 & <-).
     assert (Hf : (ptsto_bytes p_funcs binary_net * mem_available stack_lo stack_hi * R * octets p l)%sep (getMem final))
       by (exists m3, mH; auto).
@@ -263,7 +291,8 @@ Theorem ip_ok_binary (initial : RM) (p_funcs stack_lo stack_hi ret_addr p : word
     map.get (getRegs final) 10 = Some r /\ Zmod.unsigned r = (if rfc_ok l then 1 else 0) /\
     (ptsto_bytes p_funcs binary_net * mem_available stack_lo stack_hi * octets p l * R)%sep (getMem final) /\
     map.only_differ (getRegs initial) reg_class.caller_saved (getRegs final) /\
-    getLog final = getLog initial.
+    getLog final = getLog initial /\
+    code_ready binary_net p_funcs stack_hi final.
 Proof.
   intros Hmem (HX & Hpf & Hstk & Hstkm & Hpc & Hnpc & Hra & Hrm & Hsp & Hregs & Htr) Ha0 Hl.
   assert (Hs : (ptsto_bytes p_funcs binary_net * mem_available stack_lo stack_hi * R * octets p l)%sep (getMem initial))
@@ -271,7 +300,7 @@ Proof.
   destruct Hs as (m1 & mH & Hms & H1 & H2).
   destruct entry_ip as (He & He0 & He4).
   destruct (binary_call "ip_ok" [p] (fun r => Zmod.unsigned r = (if rfc_ok l then 1 else 0)) mH
-              initial p_funcs stack_lo stack_hi ret_addr R He He0 He4) as (k & final & r & Hk & Hp & Hr & HQ & Hm & Ho & Hlog);
+              initial p_funcs stack_lo stack_hi ret_addr R He He0 He4) as (k & final & r & Hk & Hp & Hr & HQ & Hm & Ho & Hlog & Hrdy);
     try assumption.
   - intros pick_sp kH t.
     eapply LeakageSemantics.weaken_call.
@@ -283,12 +312,47 @@ Proof.
   - unfold arg_regs_contain. cbn [List.length]. let a := eval vm_compute in (List.firstn 1 (reg_class.all reg_class.arg))
       in change (List.firstn 1 (reg_class.all reg_class.arg)) with a.
     unfold map.getmany_of_list. cbn [List.map]. rewrite Ha0. reflexivity.
-  - exists k, final, r. repeat (split; [assumption|]). split; [|split; assumption].
+  - exists k, final, r. repeat (split; [assumption|]). split; [|split; [exact Ho|split; [exact Hlog|exact Hrdy] ] ].
     destruct Hm as (m3 & m4 & Hs3 & H3 & <-).
     assert (Hf : (ptsto_bytes p_funcs binary_net * mem_available stack_lo stack_hi * R * octets p l)%sep (getMem final))
       by (exists m3, mH; auto).
     ecancel_assumption.
 Qed.
 
+(** État d'un nouvel appel : [m], où l'appelant a rechargé ra, a0, a1 et sauté à l'entrée de [f].  Mémoire, adresses exécutables, autres
+    registres, journal et trace sont ceux de [m].  Les instructions de l'appelant ne sont pas modélisées. *)
+Definition recall_net (f : string) (m : RM) (p_funcs ret_addr a0 a1 : word) : RM :=
+  {| getRegs := map.put (map.put (map.put (getRegs m) RegisterNames.ra ret_addr) 10 a0) 11 a1;
+     getPc := Zmod.add p_funcs (bits.of_Z 32 (entry f));
+     getNextPc := Zmod.add (Zmod.add p_funcs (bits.of_Z 32 (entry f))) (bits.of_Z 32 4);
+     getMem := getMem m;
+     getXAddrs := getXAddrs m;
+     getLog := getLog m;
+     getTrace := getTrace m |}.
+
+Lemma recall_net_loaded (f : string) (m : RM) (p_funcs stack_lo stack_hi ret_addr a0 a1 : word) :
+  code_ready binary_net p_funcs stack_hi m ->
+  Zmod.unsigned p_funcs mod 4 = 0 ->
+  4 * req_stack_net <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) ->
+  Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod 4 = 0 ->
+  Zmod.unsigned ret_addr mod 4 = 0 ->
+  loaded (recall_net f m p_funcs ret_addr a0 a1) p_funcs stack_lo stack_hi ret_addr f.
+Proof.
+  intros (HX & _ & Hsp & Hregs & Htr) Hpf Hstk Hstkm Hrm.
+  unfold loaded, recall_net; cbn [getRegs getPc getNextPc getXAddrs getTrace].
+  split; [exact HX|]. split; [exact Hpf|]. split; [exact Hstk|]. split; [exact Hstkm|].
+  split; [reflexivity|]. split; [reflexivity|].
+  split. { rewrite !map.get_put_diff by discriminate. apply map.get_put_same. }
+  split; [exact Hrm|].
+  split. { rewrite !map.get_put_diff by discriminate. exact Hsp. }
+  split; [|exact Htr].
+  intros r Hr.
+  destruct (Z.eq_dec r 11) as [->|N1]; [rewrite map.get_put_same; eauto|rewrite map.get_put_diff by exact N1].
+  destruct (Z.eq_dec r 10) as [->|N2]; [rewrite map.get_put_same; eauto|rewrite map.get_put_diff by exact N2].
+  destruct (Z.eq_dec r RegisterNames.ra) as [->|N3]; [rewrite map.get_put_same; eauto|rewrite map.get_put_diff by exact N3].
+  exact (Hregs r Hr).
+Qed.
+
 Print Assumptions inet_sum_binary.
 Print Assumptions ip_ok_binary.
+Print Assumptions recall_net_loaded.
