@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it using the metadata from this file."
+type: software
+title: "aizelin-net"
+abstract: "Rocq specification of Ethernet II, ARP, IPv4 and UDP frames with round-trip proofs, and proved code (bedrock2, RV32IM) for the CRC-32, the Internet checksum and the IPv4 header checksum test. Not a network stack; no link with a processor is proved."
+authors:
+  - name: "The Aizelin authors"
+license: Apache-2.0
+repository-code: "https://github.com/aizelin/aizelin-net"
+keywords:
+  - Ethernet
+  - CRC-32
+  - formal verification
+  - Rocq
