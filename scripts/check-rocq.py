@@ -9,7 +9,8 @@
                                           commentaires et chaînes sont ignorés.  Load, Reset, Back, BackTo, Undo et Restart
                                           sont refusés en tête de commande : ils faussent le suivi des sections.  Include et <+
                                           sont refusés partout : appliqués à un type de module, ils déclarent ses paramètres
-                                          comme axiomes.
+                                          comme axiomes.  Timeout est
+                                          refusé partout : « Timeout 5Load » se lit comme « Timeout 5 Load ».
   check-rocq.py sortie F.v SORTIE [AXIOME...]
                                           SORTIE est la sortie standard de la compilation de F.v : autant de réponses que de
                                           commandes Print Assumptions dans F.v, et aucun axiome hors de la liste AXIOME.
@@ -25,7 +26,7 @@ AXIOM = re.compile(r"\b(?:Axioms?|Parameters?|Conjectures?|Symbols?|Primitive(?!
 LOCAL = re.compile(r"\b(?:Variables?|Hypothes[ie]s|Context)\b")
 HOLE = re.compile(r"\b(?:Admitted|admit|give_up|bypass_check)\b")
 UNSAFE = re.compile(r"Unset\s+(?:Guard|Positivity|Universe)\s+Checking\b|Set\s+Type\s+In\s+Type\b|Set\s+Definitional\s+UIP\b|"
-                    r"Admit\s+Obligations\b")
+                    r"Admit\s+Obligations\b|\bTimeout\b")
 REPLAY = re.compile(r"(?:Load|Reset|Back|BackTo|Undo|Restart)\b")   # rejouent ou annulent des phrases, ou lisent un autre fichier
 INCLUDE = re.compile(r"\bInclude(?![\w'])|<\+")
 GENERALIZABLE = re.compile(r"\bGeneralizable\s+(?:(?:All|No)\s+)?Variables?\b")
