@@ -5,6 +5,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export PATH="${ROCQ_BIN:+$ROCQ_BIN:}$PATH" TERM=dumb
 cd "$root"
 . scripts/attendus.sh
+python3 scripts/test-check.py
+python3 scripts/check-rocq.py sources spec/*.v
 rm -f spec/*.vo spec/*.vos spec/*.vok   # pas de .vo d'une compilation précédente
 log=$(mktemp); tmp=$(mktemp -d); trap 'rm -rf "$log" "$tmp"' EXIT
 grep '^spec/' _CoqProject | tr -d '\r' | while read -r f; do
