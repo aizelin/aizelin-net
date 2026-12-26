@@ -1,4 +1,4 @@
-# Scoping: Ethernet, ARP, IPv4 and UDP frames (project 21)
+# Scoping: Ethernet, ARP, IPv4 and UDP frames
 
 [Français](cadrage.md) · **English**
 

@@ -1,4 +1,4 @@
-# Cadrage : trames Ethernet, ARP, IPv4 et UDP (projet 21)
+# Cadrage : trames Ethernet, ARP, IPv4 et UDP
 
 **Français** · [English](cadrage.en.md)
 
