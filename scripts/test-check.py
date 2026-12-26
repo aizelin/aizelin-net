@@ -43,6 +43,12 @@ REFUSES = [
     "Restart.", "Proof. { Undo. }", "Proof. - Restart.", "Set Warnings \"-declaration-outside-section\".",
     "Set Warnings \"-undo-batch-mode\".", "Set Warnings \"-all\".", "Local Set Warnings \"-default\".",
     "Set Warnings \"+default, -vernacular\".", "#[warnings=\"-declaration-outside-section\"] Definition x := 0.",
+    "Include Typ.", "Include Type Typ.", "Include(Typ).", "Include\n  Typ.", "Time Include Typ.", "Timeout 5 Include Typ.",
+    "Timeout 1_000 Include Typ.", "Timeout 0x10 Include Typ.", "Timeout 1_000 Module M := E <+ Typ.",
+    "Timeout 1_000 Load \"f\".", "Timeout 0x10 Reset x.",
+    "Redirect \"f\" Include Typ.", "Succeed Include Typ.", "Proof. { Include Typ. }",
+    "From Stdlib Require Import Structures.Equalities. Include Typ.", "Module M. Include Typ. End M.",
+    "Module M <: Typ. Include Typ. End M.", "Include E <+ Typ.", "Module M := E <+ Typ.", "Time Module M := E <+ Typ.",
 ]
 
 ACCEPTES = [
@@ -57,6 +63,9 @@ ACCEPTES = [
     "Generalizable Variables A B.", "Generalizable All Variables.", "Generalizable No Variables.",
     "Set Warnings \"-notation-overridden,+vernacular\".", "Unset Definitional UIP.",
     "Inductive op := Load | Reset | Undo.", "Section S. Fail End T. Context (x : nat). End S.",
+    "Definition IncludeAll := 0.", "Definition x := MyInclude.", "Inductive t := IncludeA | A_Include.",
+    "(* Include Typ. Module M := E <+ Typ. *) Definition x := 0.", "Definition s := \"Include Typ. <+\".",
+    "Module IncludeM. End IncludeM.",
 ]
 
 
