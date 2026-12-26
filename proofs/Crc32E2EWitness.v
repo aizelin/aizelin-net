@@ -8,7 +8,7 @@ Require Import coqutil.Word.Bitwidth coqutil.Word.Properties.
 Require Import bedrock2.Syntax bedrock2.Memory bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Scalars bedrock2.Array.
 Require Import compiler.LowerPipeline compiler.Registers.
 Require Import riscv.Spec.Decode riscv.Platform.RiscvMachine.
-From AizelinNet Require Import Bytes Crc32 Test Machine Crc32E2E.
+From AizelinNet Require Import Bytes Crc32 Test Machine ChecksumE2E Crc32E2E.
 From AizelinNet Require ChecksumWitness.
 From Stdlib Require Import Zmod.Bits.
 Local Open Scope Z_scope. Local Open Scope list_scope. Local Open Scope string_scope.
