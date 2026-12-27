@@ -1,3 +1,5 @@
+> **Ce projet a déménagé** dans [aizelin-modules/net](https://github.com/aizelin/aizelin-modules/tree/main/net). Ce dépôt est archivé.
+
 <div align="center">
 
 # aizelin-net
